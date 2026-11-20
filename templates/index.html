@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172720">
+  <title>Gym Progress Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('home') }}">
+      <span class="brand-mark" aria-hidden="true">G</span>
+      <span><strong>Gym Log</strong><small>Progress, one set at a time</small></span>
+    </a>
+    <span class="local-label">Saved in your local database</span>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">Your training journal</p>
+        <h1>Make every rep count.</h1>
+        <p class="intro-copy">Log your exercises, sets, reps, and weight. Your workout history is saved on this computer.</p>
+      </div>
+    </section>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="messages" aria-live="polite">
+          {% for category, message in messages %}
+            <p class="message {{ category }}">{{ message }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <section class="stats" aria-label="Workout totals">
+      <article class="stat-card"><span>Workouts</span><strong>{{ stats["workout_count"] }}</strong><small>Saved sessions</small></article>
+      <article class="stat-card"><span>Working sets</span><strong>{{ stats["set_count"] }}</strong><small>Across all workouts</small></article>
+      <article class="stat-card"><span>Total volume</span><strong>{{ "{:,.0f}".format(stats["total_volume"]) }}</strong><small>kg × reps</small></article>
+    </section>
+
+    <section class="insights" aria-labelledby="insightsTitle">
+      <div class="insight-heading">
+        <p class="eyebrow">Progress and planning</p>
+        <h2 id="insightsTitle">See the trend. Choose your next step.</h2>
+        <p class="intro-copy">The chart compares your heaviest logged set for each session. Suggestions use a simple 8–12 rep rule.</p>
+      </div>
+      <div class="insight-grid">
+        <section class="panel chart-panel" aria-labelledby="chartTitle">
+          <div class="panel-heading">
+            <div><h3 id="chartTitle">Exercise progress</h3><p class="panel-copy">Heaviest set by workout</p></div>
+            <label class="chart-select-label" for="progressExercise">Exercise
+              <select id="progressExercise">
+                {% for item in progress_data %}
+                  <option value="{{ item.name }}">{{ item.name }}</option>
+                {% else %}
+                  <option value="">No workouts yet</option>
+                {% endfor %}
+              </select>
+            </label>
+          </div>
+          <div id="progressChart" class="progress-chart"></div>
+          <p id="progressDescription" class="chart-caption" aria-live="polite"></p>
+        </section>
+
+        <section class="panel next-step-panel" aria-labelledby="nextStepsTitle">
+          <div class="panel-heading">
+            <div><h3 id="nextStepsTitle">Next session suggestions</h3><p class="panel-copy">Based on your latest sets</p></div>
+          </div>
+          <div class="suggestion-list">
+            {% for item in next_steps %}
+              <article class="suggestion-card">
+                <strong>{{ item.name }}</strong>
+                <p>{{ item.message }}</p>
+                <small>Latest session: {{ item.date }}</small>
+              </article>
+            {% else %}
+              <p class="empty-suggestions">Save a workout to get a next-step suggestion.</p>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+      <p class="rule-note"><strong>Rule used:</strong> build each set toward 12 reps. When every set reaches 12, the app suggests adding 2.5 kg next time. Adjust the suggestion to suit the exercise and equipment.</p>
+      <script id="progressData" type="application/json">{{ progress_data | tojson }}</script>
+    </section>
+
+    <div class="content-grid">
+      <section class="panel form-panel" aria-labelledby="formTitle">
+        <div class="panel-heading">
+          <div><p class="eyebrow">New entry</p><h2 id="formTitle">Log a workout</h2></div>
+        </div>
+        <form id="workoutForm" action="{{ url_for('save_workout') }}" method="post">
+          <label class="field-label" for="workoutDate">Workout date</label>
+          <input class="date-input" id="workoutDate" name="workout_date" type="date" value="{{ today }}" required>
+
+          <div class="section-heading">
+            <h3>Exercises</h3>
+            <button class="button-secondary" id="addExercise" type="button">+ Add exercise</button>
+          </div>
+
+          <div id="exerciseCards" class="exercise-cards">
+            <article class="exercise-card" data-exercise-card data-index="0">
+              <div class="exercise-heading">
+                <label class="sr-only" for="exercise-name-0">Exercise name</label>
+                <input class="exercise-name" id="exercise-name-0" name="exercise_name[]" type="text" maxlength="80" placeholder="e.g. Barbell squat" required>
+                <button class="remove-exercise text-button" type="button" aria-label="Remove exercise">Remove</button>
+              </div>
+              <div class="set-labels" aria-hidden="true"><span>Set</span><span>Weight (kg)</span><span>Reps</span><span></span></div>
+              <div class="set-rows">
+                <div class="set-row">
+                  <span class="set-number">Set 1</span>
+                  <label class="sr-only" for="weight-0-1">Set 1 weight in kilograms</label>
+                  <input class="weight-input" id="weight-0-1" name="weight_0" type="number" min="0" step="0.25" value="0" required>
+                  <label class="sr-only" for="reps-0-1">Set 1 reps</label>
+                  <input class="reps-input" id="reps-0-1" name="reps_0" type="number" min="1" step="1" placeholder="Reps" required>
+                  <button class="remove-set icon-button" type="button" aria-label="Remove set">−</button>
+                </div>
+                <div class="set-row">
+                  <span class="set-number">Set 2</span>
+                  <label class="sr-only" for="weight-0-2">Set 2 weight in kilograms</label>
+                  <input class="weight-input" id="weight-0-2" name="weight_0" type="number" min="0" step="0.25" value="0" required>
+                  <label class="sr-only" for="reps-0-2">Set 2 reps</label>
+                  <input class="reps-input" id="reps-0-2" name="reps_0" type="number" min="1" step="1" placeholder="Reps" required>
+                  <button class="remove-set icon-button" type="button" aria-label="Remove set">−</button>
+                </div>
+                <div class="set-row">
+                  <span class="set-number">Set 3</span>
+                  <label class="sr-only" for="weight-0-3">Set 3 weight in kilograms</label>
+                  <input class="weight-input" id="weight-0-3" name="weight_0" type="number" min="0" step="0.25" value="0" required>
+                  <label class="sr-only" for="reps-0-3">Set 3 reps</label>
+                  <input class="reps-input" id="reps-0-3" name="reps_0" type="number" min="1" step="1" placeholder="Reps" required>
+                  <button class="remove-set icon-button" type="button" aria-label="Remove set">−</button>
+                </div>
+              </div>
+              <div class="exercise-actions"><button class="add-set text-button" type="button">+ Add set</button></div>
+            </article>
+          </div>
+          <p id="emptyExercises" class="empty-exercises" hidden>Add an exercise to start. You can record 0 kg for bodyweight movements.</p>
+          <p class="form-note">Use kilograms for now. Enter 0 kg for bodyweight movements.</p>
+          <button class="button-primary save-button" type="submit">Save workout</button>
+        </form>
+      </section>
+
+      <section class="panel history-panel" aria-labelledby="historyTitle">
+        <div class="panel-heading">
+          <div><p class="eyebrow">Your sessions</p><h2 id="historyTitle">Recent workouts</h2></div>
+        </div>
+        {% if workouts %}
+          <div class="workout-list">
+            {% for workout in workouts %}
+              <article class="workout-item">
+                <div class="workout-item-heading">
+                  <div><h3>{{ workout.date }}</h3><p>{{ workout.exercises|length }} exercise{% if workout.exercises|length != 1 %}s{% endif %}</p></div>
+                  <form action="{{ url_for('delete_workout', workout_id=workout.id) }}" method="post">
+                    <button class="text-button delete-button" type="submit">Delete</button>
+                  </form>
+                </div>
+                {% for exercise in workout.exercises %}
+                  <div class="logged-exercise">
+                    <strong>{{ exercise.name }}</strong>
+                    <p>{% for set in exercise.sets %}{{ set.weight|round(2) }} kg × {{ set.reps }}{% if not loop.last %}<span class="separator"> · </span>{% endif %}{% endfor %}</p>
+                  </div>
+                {% endfor %}
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-history">
+            <span class="empty-mark" aria-hidden="true">↗</span>
+            <h3>Your log starts here</h3>
+            <p>Save your first workout and it will show up in this list.</p>
+          </div>
+        {% endif %}
+      </section>
+    </div>
+    <p class="footer-note">Workout data stays in a SQLite file on this computer. It does not sync between devices.</p>
+  </main>
+</body>
+</html>
